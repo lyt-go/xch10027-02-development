@@ -152,3 +152,45 @@ export type DependencyMap = {
     role: string
   }>
 }
+
+// ── 工作台通用契约（与后端 schemas / 资源路由对应） ──────────
+
+/** 一条业务记录：固定有 id/status，其余字段由各模块 LIST_FIELDS 决定 */
+export type EntryRow = {
+  id: number
+  status?: string
+  pending?: boolean
+  abnormal?: boolean
+  [key: string]: any
+}
+
+export type PageResult<T = EntryRow> = {
+  items: T[]
+  total: number
+  page?: number
+  size?: number
+}
+
+export type ActionResult = {
+  ok: boolean
+  message: string
+  entry?: EntryRow | null
+}
+
+export type OverviewResult = {
+  cards: { label: string; value: number }[]
+  modules: { name: string; created: number; pending: number; abnormal: number }[]
+}
+
+export type ModuleMeta = {
+  key: string
+  name: string
+  entity: string
+  desc: string
+  fields: string[]
+  statuses: string[]
+  actions: string[]
+  hold: unknown
+  actionTargets: Record<string, string>
+  metrics: string[]
+}

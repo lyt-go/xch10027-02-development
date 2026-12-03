@@ -68,6 +68,35 @@ class BaseModuleService:
         with store.edit(self.MODULE):
             return self._run_action(entry_id, action)
 
+    def correct_entry(
+        self,
+        entry_id: int,
+        changes: dict[str, Any],
+        *,
+        operator: str | None = None,
+        reason: str | None = None,
+    ) -> tuple[dict[str, Any] | None, str]:
+        """化验/登记值更正钩子：默认不支持，需要留痕更正的模块（如营养盐）重写。"""
+        return None, f"{self.ENTITY} {entry_id} 所属模块不支持带留痕的字段更正"
+
+    def update_entry(
+        self,
+        entry_id: int,
+        values: dict[str, Any],
+        *,
+        operator: str | None = None,
+        reason: str | None = None,
+    ) -> tuple[dict[str, Any] | None, str]:
+        """通用字段更新：默认只允许改写 LIST_FIELDS 内的登记字段。"""
+        with store.edit(self.MODULE):
+            entry = store.find(self.MODULE, entry_id)
+            if entry is None:
+                return None, f"{self.ENTITY} {entry_id} 不存在或已归档"
+            for field in self.LIST_FIELDS:
+                if field in values:
+                    entry[field] = values.get(field)
+            return entry, f"{self.ENTITY}已更新"
+
     def _run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
         entry = store.find(self.MODULE, entry_id)
         if entry is None:

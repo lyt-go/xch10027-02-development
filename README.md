@@ -69,6 +69,44 @@ npm run dev
 | 评价报告 | `assessment_report` | 报告档案 | 报告标题、监测周期、评价海域 |
 | 协作单位 | `cooperation_unit` | 协作档案 | 单位名称、协作内容、协作周期 |
 
+## 成对营养盐判据 → 赤潮跟进单
+
+营养盐监测的一组氮磷化验可直接进入赤潮复查，链路落在 `nutrient_monitor` 与 `red_tide_alert` 之间，
+专用接口由 `app/routers/followup.py` 提供（注册顺序先于通用资源路由），领域逻辑在
+`app/services/nutrient_pair.py` 与 `app/services/red_tide_followup.py`。
+
+业务硬规则：
+
+- **同站同次配对**：硝酸盐与磷酸盐必须来自同一站点、同一采样组/采样时间的同一条化验记录；
+  引擎只按站点 + 采样组筛选，绝不跨站补值（邻站的磷不能补齐本站的氮）。
+- **缺项不置零**：任一浓度缺失/未出（空值、`待测`、`—` 等）时判据为 `待补化验`，
+  跟进单以 `待补件` 状态继续办理；缺值不参与氮磷比计算。
+- **更正留痕、原判据冻结**：实验室通过更正接口订正浓度时，旧值写入化验记录的 `corrections`；
+  提交跟进单时同时冻结 `original_criterion`（申请时原判据）与 `current_criterion`（更正后当前判据），
+  值班员事后仍能从前一次申请查回原判据。
+- **一申请一复查**：`rt_reviews.followup_id` 带唯一约束，受理时建立唯一复查单；
+  复查失败后重试只在同一笔复查上累加尝试历史，不会产生第二笔复查。
+- **上报引用核对**：赤潮上报入口 `POST /api/red-tide-followups/{id}/report` 必须引用跟进单，
+  服务端核对跟进单采用的化验号（如 `NUT-0006`）与本次有效复查范围（同站、同组、同次采样、复查通过），
+  通过后生成 `red_tide_alert` 记录并置为 `已上报`，回写跟进单号/复查单号/化验号/复查范围。
+
+主要接口：
+
+| 方法与路径 | 作用 |
+| --- | --- |
+| `GET /api/nutrient-criteria/groups?station=st_42&line=20` | 赤潮页判据看板：各组配对判定 + 最新跟进单 |
+| `GET /api/nutrient-criteria/evaluate?station=&group=&line=20&original=false` | 单组成对判据（`original=true` 按更正历史回溯原判据） |
+| `POST /api/nutrient-criteria/assays` | 录入一组氮磷化验（允许缺一项，缺项走待补） |
+| `POST /api/nutrient-criteria/assays/{id}/correct` | 实验室更正浓度并留痕 |
+| `POST /api/nutrient_monitor/{id}/corrections`、`PATCH/PUT /api/nutrient_monitor/{id}` | 通用更正/更新入口（浓度改动同样留痕） |
+| `GET/POST /api/red-tide-followups` | 跟进单清单 / 提交原跟进申请 |
+| `GET /api/red-tide-followups/{id}` | 跟进单详情（含原判据、当前判据、复查、时间线） |
+| `POST /api/red-tide-followups/{id}/actions` | `受理`/`驳回`/`补全化验`/`执行复查`/`复查失败`/`重试复查` |
+| `POST /api/red-tide-followups/{id}/report` | 引用跟进单办理赤潮上报（含引用核对） |
+
+前端入口：赤潮预警页（`/red_tide_alert`）的「成对营养盐判据 · 赤潮跟进单」面板，
+以及营养盐监测页（`/nutrient_monitor`）的「化验录入与更正」面板。
+
 ## 约定
 
 - 全部模块共享`frontend/src/views/WorkbenchView.vue|tsx`和一套资源路由。

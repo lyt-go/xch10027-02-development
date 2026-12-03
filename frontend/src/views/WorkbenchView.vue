@@ -72,6 +72,10 @@
         </article>
       </div>
     </div>
+    <!-- 成对营养盐判据 → 赤潮跟进单工作流（赤潮页） -->
+    <FollowupPanel v-if="meta.key === 'red_tide_alert'" />
+    <!-- 营养盐成对判据录入/更正（营养盐页） -->
+    <NutrientPairPanel v-if="meta.key === 'nutrient_monitor'" />
     <div class="stat-row">
       <article v-for="item in stats" :key="item.label" class="stat-card">
         <span class="stat-label">{{ item.label }}</span>
@@ -149,6 +153,8 @@
 
 <script setup lang="ts">
 import { useWorkbench } from '@/composables/useWorkbench'
+import FollowupPanel from '@/components/FollowupPanel.vue'
+import NutrientPairPanel from '@/components/NutrientPairPanel.vue'
 
 const props = defineProps<{ moduleKey: string }>()
 
@@ -174,6 +180,7 @@ const {
   openCreate,
   submitCreate,
   runAction,
+  reload,
 } = useWorkbench(props.moduleKey)
 </script>
 

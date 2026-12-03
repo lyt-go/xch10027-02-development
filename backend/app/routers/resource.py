@@ -7,11 +7,22 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
 
 from app.schemas import ActionPayload, ActionResult, EntryPayload, PageResult
 from app.services import service_for
 
 router = APIRouter(prefix="/api", tags=["业务资源"])
+
+
+class CorrectionPayload(BaseModel):
+    """带留痕的字段更正：可直接给 ``changes``，或用 ``field``+``value`` 单字段更正。"""
+
+    changes: dict[str, Any] = Field(default_factory=dict)
+    field: str | None = None
+    value: Any = None
+    operator: str | None = None
+    reason: str | None = None
 
 
 def require_service(module: str):
@@ -95,4 +106,25 @@ def create_entry(module: str, payload: EntryPayload) -> ActionResult:
 def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
     service = require_service(module)
     entry, message = service.run_action(entry_id, payload.action.strip())
+    return ActionResult(ok=entry is not None, message=message, entry=entry)
+
+
+@router.post("/{module}/{entry_id}/corrections", response_model=ActionResult)
+def correct_entry(module: str, entry_id: int, payload: CorrectionPayload) -> ActionResult:
+    """带更正留痕的字段订正（营养盐浓度更正走此入口，历史值保留可回溯）。"""
+    service = require_service(module)
+    changes = dict(payload.changes or {})
+    if payload.field:
+        changes[payload.field] = payload.value
+    entry, message = service.correct_entry(
+        entry_id, changes, operator=payload.operator, reason=payload.reason)
+    return ActionResult(ok=entry is not None, message=message, entry=entry)
+
+
+@router.patch("/{module}/{entry_id}", response_model=ActionResult)
+@router.put("/{module}/{entry_id}", response_model=ActionResult)
+def update_entry(module: str, entry_id: int, payload: EntryPayload) -> ActionResult:
+    """通用更新入口；营养盐浓度改动会自动转成带历史的更正。"""
+    service = require_service(module)
+    entry, message = service.update_entry(entry_id, payload.values, reason=payload.remark)
     return ActionResult(ok=entry is not None, message=message, entry=entry)
